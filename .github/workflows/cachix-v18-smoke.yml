@@ -1,0 +1,69 @@
+name: Cachix v18 fresh install
+
+on:
+  push:
+    branches:
+      - ci/cachix-v18-smoke
+
+permissions: {}
+
+jobs:
+  verify-version:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: X64
+            version: 1.15.0
+          - runner: ubuntu-24.04-arm
+            arch: ARM64
+            version: 1.15.0
+          - runner: macos-15
+            arch: ARM64
+            version: 1.15.0
+          - runner: macos-15-intel
+            arch: X64
+            version: 1.11.1
+    steps:
+      - name: Install Nix
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+
+      - name: Verify runner architecture and clean PATH
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          printf 'Runner OS: %s\nRunner architecture: %s\n' "$RUNNER_OS" "$RUNNER_ARCH"
+          if [[ "$RUNNER_ARCH" != "$EXPECTED_ARCH" ]]; then
+            printf 'Expected runner architecture %s\n' "$EXPECTED_ARCH" >&2
+            exit 1
+          fi
+          if command -v cachix; then
+            printf 'Cachix is already on PATH. The action would reuse that installation.\n' >&2
+            exit 1
+          fi
+
+      - name: Install Cachix with the action defaults
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: cachix
+          skipPush: true
+          skipAddingSubstituter: true
+
+      - name: Verify installed Cachix CLI version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ matrix.version }}
+        run: |
+          actual="$(cachix --version)"
+          printf 'Installed CLI: %s\n' "$actual"
+          if [[ "$actual" != "cachix $EXPECTED_VERSION" ]]; then
+            printf 'Expected cachix %s\n' "$EXPECTED_VERSION" >&2
+            exit 1
+          fi
